@@ -20,7 +20,7 @@ class Net(nn.Module):
     - Global average pooling instead of large FC layers
     """
 
-    def __init__(self, num_classes=10, dropout_rate=0.3):
+    def __init__(self, num_classes=10, dropout_rate=0.25):
         super(Net, self).__init__()
 
         # First convolutional block (28x28 -> 14x14)
