@@ -1,3 +1,10 @@
+"""
+Fashion-MNIST Training Module
+
+This module provides training utilities for Fashion-MNIST classification,
+including model training, cross-validation, and logging functionality.
+"""
+
 import os
 import sys
 import json
@@ -9,7 +16,7 @@ from datetime import datetime
 from torch.optim.lr_scheduler import OneCycleLR
 from torchvision import transforms
 
-# 确保能找到submission模块
+# Ensure submission module is importable
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -17,11 +24,8 @@ from submission import engine
 from submission.fashion_model import Net
 
 
-# ======================================================
-# 训练日志记录器 (新增)
-# ======================================================
 class TrainingLogger:
-    """记录训练过程中的所有指标"""
+    """Logger for recording training metrics to JSON file."""
 
     def __init__(self, log_dir='logs'):
         self.log_dir = log_dir
@@ -34,17 +38,17 @@ class TrainingLogger:
 
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         self.log_file = os.path.join(log_dir, f'training_{timestamp}.json')
-        print(f"日志将保存至: {self.log_file}\n")
+        print(f"Log file: {self.log_file}\n")
 
     def log_epoch(self, train_loss, val_loss, val_acc, lr):
-        """记录单个epoch的数据"""
+        """Record metrics for a single epoch."""
         self.train_losses.append(float(train_loss))
         self.val_losses.append(float(val_loss))
         self.val_accs.append(float(val_acc))
         self.learning_rates.append(float(lr))
 
     def save_log(self, config, best_epoch, best_acc, total_epochs):
-        """保存完整的训练日志到JSON文件"""
+        """Save complete training log to JSON file."""
         log_data = {
             'config': {
                 'n_epochs': config.n_epochs,
@@ -60,7 +64,7 @@ class TrainingLogger:
             },
             'best_epoch': best_epoch,
             'best_val_acc': best_acc,
-            'total_epochs_trained': total_epochs,  # 实际训练的轮数
+            'total_epochs_trained': total_epochs,
             'train_losses': self.train_losses,
             'val_losses': self.val_losses,
             'val_accs': self.val_accs,
@@ -70,81 +74,158 @@ class TrainingLogger:
         with open(self.log_file, 'w') as f:
             json.dump(log_data, f, indent=2)
 
-        print(f"\n✓ 训练日志已保存: {self.log_file}")
+        print(f"Training log saved: {self.log_file}")
         return self.log_file
 
 
-# ======================================================
-# 超参数配置
-# ======================================================
 class Config:
-    """统一的超参数配置"""
-    # 训练配置
-    n_epochs = 70
-    batch_size = 128
+    """Hyperparameter configuration for training."""
+
+    # Training configuration
+    n_epochs = 80
+    batch_size = 64
     learning_rate = 0.0015
     weight_decay = 0.0002
     dropout_rate = 0.3
 
-    # 优化器和调度器
+    # Optimizer and scheduler
     optimizer_name = 'AdamW'
     scheduler_name = 'OneCycleLR'
     pct_start = 0.3
 
-    # 正则化
+    # Regularization
     label_smoothing = 0.1
 
-    # 早停
+    # Early stopping
     patience = 12
 
-    # 随机种子
+    # Random seed
     seed = 3
 
-    # 设备
+    # Device
     use_gpu = True
 
     def print_config(self):
-        """打印所有超参数"""
-        print("=" * 70)
-        print("训练配置")
-        print("=" * 70)
-        print(f"  训练轮数:        {self.n_epochs}")
-        print(f"  批次大小:        {self.batch_size}")
-        print(f"  学习率:          {self.learning_rate}")
-        print(f"  权重衰减:        {self.weight_decay}")
-        print(f"  Dropout率:       {self.dropout_rate}")
-        print(f"  Label Smoothing: {self.label_smoothing}")
-        print(f"  优化器:          {self.optimizer_name}")
-        print(f"  调度器:          {self.scheduler_name}")
-        print(f"  早停patience:    {self.patience}")
-        print(f"  随机种子:        {self.seed}")
-        print("=" * 70 + "\n")
+        """Print all hyperparameters."""
+        print("Training Configuration:")
+        print(f"  Epochs:          {self.n_epochs}")
+        print(f"  Batch size:      {self.batch_size}")
+        print(f"  Learning rate:   {self.learning_rate}")
+        print(f"  Weight decay:    {self.weight_decay}")
+        print(f"  Dropout rate:    {self.dropout_rate}")
+        print(f"  Label smoothing: {self.label_smoothing}")
+        print(f"  Optimizer:       {self.optimizer_name}")
+        print(f"  Scheduler:       {self.scheduler_name}")
+        print(f"  Patience:        {self.patience}")
+        print(f"  Seed:            {self.seed}\n")
 
 
-# ======================================================
-# 随机种子设置
-# ======================================================
 def set_seed(seed):
-    """设置所有随机种子以确保可复现性"""
+    """Set all random seeds for reproducibility."""
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
     torch.cuda.manual_seed(seed)
     torch.cuda.manual_seed_all(seed)
 
-    # 确保CUDA操作的确定性
     torch.backends.cudnn.deterministic = False
     torch.backends.cudnn.benchmark = True
 
-    print(f"随机种子已设置为: {seed}")
+
+def cross_validate(k_folds=5, n_epochs=20, batch_size=128, learning_rate=0.001,
+                   weight_decay=1e-4, dropout_rate=0.3):
+    """
+    Perform k-fold cross-validation for hyperparameter tuning.
+
+    Args:
+        k_folds: Number of folds for cross-validation
+        n_epochs: Number of training epochs per fold
+        batch_size: Batch size for training
+        learning_rate: Learning rate
+        weight_decay: Weight decay for regularization
+        dropout_rate: Dropout rate
+
+    Returns:
+        mean_acc: Mean validation accuracy across all folds
+        std_acc: Standard deviation of validation accuracy
+    """
+    print(f"K-Fold Cross Validation (K={k_folds})")
+    print(f"  Epochs per fold: {n_epochs}")
+    print(f"  Batch size:      {batch_size}")
+    print(f"  Learning rate:   {learning_rate}")
+    print(f"  Weight decay:    {weight_decay}")
+    print(f"  Dropout rate:    {dropout_rate}\n")
+
+    set_seed(42)
+
+    device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+    print(f"Using device: {device}\n")
+
+    dataset = torchvision.datasets.FashionMNIST(
+        root="./data",
+        train=True,
+        download=True,
+        transform=get_transforms(mode='train')
+    )
+
+    fold_size = len(dataset) // k_folds
+    fold_accuracies = []
+
+    for fold in range(k_folds):
+        print(f"Fold {fold + 1}/{k_folds}...", end=" ", flush=True)
+
+        val_start = fold * fold_size
+        val_end = val_start + fold_size if fold < k_folds - 1 else len(dataset)
+
+        all_indices = list(range(len(dataset)))
+        val_indices = all_indices[val_start:val_end]
+        train_indices = all_indices[:val_start] + all_indices[val_end:]
+
+        train_subset = torch.utils.data.Subset(dataset, train_indices)
+        val_subset = torch.utils.data.Subset(dataset, val_indices)
+
+        train_loader = torch.utils.data.DataLoader(
+            train_subset, batch_size=batch_size, shuffle=True
+        )
+        val_loader = torch.utils.data.DataLoader(
+            val_subset, batch_size=batch_size, shuffle=False
+        )
+
+        model = Net(num_classes=10, dropout_rate=dropout_rate).to(device)
+        criterion = torch.nn.CrossEntropyLoss().to(device)
+        optimizer = torch.optim.AdamW(
+            model.parameters(), lr=learning_rate, weight_decay=weight_decay
+        )
+        scheduler = OneCycleLR(
+            optimizer, max_lr=learning_rate, epochs=n_epochs,
+            steps_per_epoch=len(train_loader), pct_start=0.3
+        )
+
+        best_val_acc = 0.0
+        for epoch in range(n_epochs):
+            train_loss = engine.train(model, train_loader, criterion,
+                                      optimizer, device, scheduler)
+            val_loss, val_acc = engine.eval(model, val_loader, criterion, device)
+            if val_acc > best_val_acc:
+                best_val_acc = val_acc
+
+        fold_accuracies.append(best_val_acc)
+        print(f"Acc: {best_val_acc:.4f}")
+
+    mean_acc = np.mean(fold_accuracies)
+    std_acc = np.std(fold_accuracies)
+
+    print(f"\nCross-Validation Results:")
+    print(f"  Fold Accuracies: {[f'{acc:.4f}' for acc in fold_accuracies]}")
+    print(f"  Mean Accuracy:   {mean_acc:.4f} (+/- {std_acc:.4f})")
+    print(f"  95% CI:          [{mean_acc - 1.96*std_acc:.4f}, {mean_acc + 1.96*std_acc:.4f}]\n")
+
+    return mean_acc, std_acc
 
 
-# ======================================================
-# TRAINING FUNCTION (修改版 - 添加日志记录)
-# ======================================================
 def train_fashion_model(
         fashion_mnist,
-        n_epochs=70,
+        n_epochs=80,
         batch_size=128,
         learning_rate=0.0015,
         USE_GPU=True,
@@ -152,21 +233,21 @@ def train_fashion_model(
         dropout_rate=0.3
 ):
     """
-    训练Fashion-MNIST分类模型 (带完整日志记录)
+    Train Fashion-MNIST classification model with logging.
 
     Args:
-        fashion_mnist: 训练数据集
-        n_epochs: 训练轮数
-        batch_size: 批次大小
-        learning_rate: 学习率
-        USE_GPU: 是否使用GPU
-        weight_decay: 权重衰减
-        dropout_rate: Dropout率
+        fashion_mnist: Training dataset
+        n_epochs: Number of training epochs
+        batch_size: Batch size
+        learning_rate: Learning rate
+        USE_GPU: Whether to use GPU
+        weight_decay: Weight decay
+        dropout_rate: Dropout rate
 
     Returns:
-        best_state: 最佳模型权重
+        best_state: Best model weights (state_dict)
     """
-    # 创建config对象
+    # Create config object
     config = Config()
     config.n_epochs = n_epochs
     config.batch_size = batch_size
@@ -175,57 +256,44 @@ def train_fashion_model(
     config.weight_decay = weight_decay
     config.dropout_rate = dropout_rate
 
-    # 设置随机种子
     set_seed(config.seed)
-
-    # 打印配置
     config.print_config()
 
-    # 🆕 创建日志记录器
     logger = TrainingLogger()
 
     # Device setup
     if config.use_gpu and torch.cuda.is_available():
         device = torch.device('cuda')
-        print(f"使用设备: GPU - {torch.cuda.get_device_name(0)}\n")
+        print(f"Using device: GPU - {torch.cuda.get_device_name(0)}\n")
     else:
         device = torch.device('cpu')
-        print(f"使用设备: CPU\n")
+        print(f"Using device: CPU\n")
 
     # Train/val split
     train_size = int(0.8 * len(fashion_mnist))
     val_size = len(fashion_mnist) - train_size
 
-    # 使用固定的生成器确保可复现
     generator = torch.Generator().manual_seed(config.seed)
     train_data, val_data = torch.utils.data.random_split(
-        fashion_mnist,
-        [train_size, val_size],
-        generator=generator
+        fashion_mnist, [train_size, val_size], generator=generator
     )
 
     train_loader = torch.utils.data.DataLoader(
-        train_data,
-        batch_size=config.batch_size,
-        shuffle=True,
-        generator=generator
+        train_data, batch_size=config.batch_size, shuffle=True, generator=generator
     )
-
     val_loader = torch.utils.data.DataLoader(
-        val_data,
-        batch_size=config.batch_size,
-        shuffle=False
+        val_data, batch_size=config.batch_size, shuffle=False
     )
 
     # Model
     model = Net(num_classes=10, dropout_rate=config.dropout_rate).to(device)
     num_params = model.get_num_params()
-    print(f"模型参数量: {num_params:,}")
+    print(f"Model parameters: {num_params:,}")
 
     if num_params > 100000:
-        print("⚠ 警告: 模型超过100K参数限制!")
+        print("WARNING: Model exceeds 100K parameter limit!")
     else:
-        print(f"✓ 参数量符合要求 (剩余: {100000 - num_params:,})\n")
+        print(f"Parameter budget remaining: {100000 - num_params:,}\n")
 
     # Loss & optimizer
     criterion = torch.nn.CrossEntropyLoss(
@@ -238,7 +306,6 @@ def train_fashion_model(
         weight_decay=config.weight_decay
     )
 
-    # Scheduler
     scheduler = OneCycleLR(
         optimizer,
         max_lr=config.learning_rate,
@@ -247,7 +314,6 @@ def train_fashion_model(
         pct_start=config.pct_start
     )
 
-    # 准备保存路径
     save_path = os.path.join(os.path.dirname(__file__), "model_weights.pth")
 
     # Early stopping
@@ -256,64 +322,54 @@ def train_fashion_model(
     best_state = None
     patience_cnt = 0
 
-    print("开始训练...\n" + "-" * 70)
+    print("Starting training...\n")
 
     for epoch in range(config.n_epochs):
-
         train_loss = engine.train(model, train_loader, criterion,
                                   optimizer, device, scheduler)
+        val_loss, val_acc = engine.eval(model, val_loader, criterion, device)
 
-        val_loss, val_acc = engine.eval(model, val_loader,
-                                        criterion, device)
-
-        # 🆕 获取当前学习率
         current_lr = optimizer.param_groups[0]['lr']
-
-        # 🆕 记录到日志
         logger.log_epoch(train_loss, val_loss, val_acc, current_lr)
 
-        print(f"Epoch [{epoch + 1}/{config.n_epochs}]")
-        print(f"  训练损失: {train_loss:.4f}")
-        print(f"  验证损失: {val_loss:.4f} | 验证准确率: {val_acc:.4f} ({val_acc * 100:.2f}%)")
-        print(f"  学习率:   {current_lr:.6f}")
-
+        # Print epoch summary
+        status = ""
         if val_acc > best_val_acc:
             best_val_acc = val_acc
             best_epoch = epoch
             best_state = model.state_dict()
             patience_cnt = 0
-
-            # 立即保存最佳模型
             torch.save(best_state, save_path)
-            print(f"  ✓ 新的最佳验证准确率! 模型已保存")
+            status = " [BEST]"
         else:
             patience_cnt += 1
-            if patience_cnt >= config.patience:
-                print(f"\n早停触发于第 {epoch + 1} 轮 (patience={config.patience})")
-                # 🆕 保存日志（包含实际训练的轮数）
-                logger.save_log(config, best_epoch, best_val_acc, epoch + 1)
-                break
 
-        print("-" * 70)
+        print(f"Epoch [{epoch + 1:3d}/{config.n_epochs}] "
+              f"Train Loss: {train_loss:.4f} | "
+              f"Val Loss: {val_loss:.4f} | "
+              f"Val Acc: {val_acc:.4f} ({val_acc * 100:.2f}%) | "
+              f"LR: {current_lr:.6f}{status}")
+
+        if patience_cnt >= config.patience:
+            print(f"\nEarly stopping at epoch {epoch + 1} (patience={config.patience})")
+            logger.save_log(config, best_epoch, best_val_acc, epoch + 1)
+            break
     else:
-        # 如果完整训练了所有epoch（没有早停）
         logger.save_log(config, best_epoch, best_val_acc, config.n_epochs)
 
-    print("\n训练完成!")
-    print(f"最佳验证准确率: {best_val_acc:.4f} ({best_val_acc * 100:.2f}%)")
-    print(f"最佳epoch: {best_epoch + 1}")
-    print(f"模型权重保存在: {save_path}")
+    print(f"\nTraining completed!")
+    print(f"Best validation accuracy: {best_val_acc:.4f} ({best_val_acc * 100:.2f}%)")
+    print(f"Best epoch: {best_epoch + 1}")
+    print(f"Model saved to: {save_path}")
 
     return best_state if best_state is not None else model.state_dict()
 
 
-# ======================================================
-# TRANSFORMS (MARKING-SAFE VERSION)
-# ======================================================
 def get_transforms(mode='train'):
     """
-    Marking-safe transforms - no augmentation.
-    只使用 ToTensor + Normalize 确保兼容性。
+    Get image transforms for training or evaluation.
+
+    Marking-safe version using only ToTensor and Normalize.
     """
     return transforms.Compose([
         transforms.ToTensor(),
@@ -321,12 +377,9 @@ def get_transforms(mode='train'):
     ])
 
 
-# ======================================================
-# DATA LOADING
-# ======================================================
 def load_training_data():
-    """加载Fashion-MNIST训练数据"""
-    print("正在加载Fashion-MNIST数据集...")
+    """Load Fashion-MNIST training dataset."""
+    print("Loading Fashion-MNIST dataset...")
 
     dataset = torchvision.datasets.FashionMNIST(
         root="./data",
@@ -338,24 +391,14 @@ def load_training_data():
     return dataset
 
 
-# ======================================================
-# MAIN TRAINING ENTRY
-# ======================================================
 def main():
-    """主训练函数"""
-    # 加载数据
+    """Main training entry point."""
     fashion_mnist = load_training_data()
-
-    # 训练模型（使用默认参数）
     weights = train_fashion_model(fashion_mnist)
 
-    print("\n" + "=" * 70)
-    print("训练完成！")
-    print("=" * 70)
-    print("\n下一步:")
-    print("  1. 运行 'python model_calls.py' 测试模型")
-    print("  2. 运行 'python visualize_results.py' 生成可视化图表")
-    print("=" * 70)
+    print("\nNext steps:")
+    print("  1. Run 'python model_calls.py' to test the model")
+    print("  2. Run 'python visualize_results.py' to generate plots")
 
 
 if __name__ == "__main__":

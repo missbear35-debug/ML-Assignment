@@ -16,32 +16,32 @@ from torch.optim.lr_scheduler import OneCycleLR
 
 class HyperparameterOptimizer:
     """Systematic hyperparameter optimization"""
-    
+
     def __init__(self, log_dir='optimization_logs'):
         self.log_dir = Path(log_dir)
         self.log_dir.mkdir(exist_ok=True)
         self.results = []
-        
+
     def train_with_config(self, config, n_epochs=20, verbose=True):
         """
         Train model with given configuration and return validation accuracy.
-        
+
         Args:
             config: Dictionary with hyperparameters
             n_epochs: Number of epochs to train
             verbose: Whether to print progress
-            
+
         Returns:
             best_val_acc: Best validation accuracy achieved
             final_params: Final model parameters
         """
         if verbose:
-            print(f"\n{'='*70}")
+            print(f"\n{'=' * 70}")
             print(f"Testing configuration:")
             for key, value in config.items():
                 print(f"  {key}: {value}")
-            print(f"{'='*70}")
-        
+            print(f"{'=' * 70}")
+
         # Device setup with verbose GPU info
         device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
@@ -119,11 +119,11 @@ class HyperparameterOptimizer:
 
         for epoch in range(n_epochs):
             train_loss = engine.train(model, train_loader, criterion,
-                                     optimizer, device, scheduler)
+                                      optimizer, device, scheduler)
             val_loss, val_acc = engine.eval(model, val_loader, criterion, device)
 
             if verbose and (epoch + 1) % 5 == 0:
-                print(f"Epoch [{epoch+1}/{n_epochs}] "
+                print(f"Epoch [{epoch + 1}/{n_epochs}] "
                       f"Train Loss: {train_loss:.4f} | "
                       f"Val Loss: {val_loss:.4f} | "
                       f"Val Acc: {val_acc:.4f}")
@@ -140,7 +140,7 @@ class HyperparameterOptimizer:
                     break
 
         if verbose:
-            print(f"Best validation accuracy: {best_val_acc:.4f} ({best_val_acc*100:.2f}%)")
+            print(f"Best validation accuracy: {best_val_acc:.4f} ({best_val_acc * 100:.2f}%)")
 
         return best_val_acc, best_state
 
@@ -152,9 +152,9 @@ class HyperparameterOptimizer:
             param_grid: Dictionary of lists of parameters to try
             n_epochs: Number of epochs per configuration
         """
-        print("="*70)
+        print("=" * 70)
         print("GRID SEARCH OPTIMIZATION")
-        print("="*70)
+        print("=" * 70)
 
         import itertools
 
@@ -196,15 +196,15 @@ class HyperparameterOptimizer:
             n_trials: Number of random configurations to try
             n_epochs: Number of epochs per configuration
         """
-        print("="*70)
+        print("=" * 70)
         print("RANDOM SEARCH OPTIMIZATION")
-        print("="*70)
+        print("=" * 70)
         print(f"\nTesting {n_trials} random configurations...\n")
 
         import random
 
         for trial in range(n_trials):
-            print(f"\nTrial {trial+1}/{n_trials}")
+            print(f"\nTrial {trial + 1}/{n_trials}")
 
             # Sample random configuration
             config = {}
@@ -247,9 +247,9 @@ class HyperparameterOptimizer:
             values: List of values to test
             n_epochs: Number of epochs per configuration
         """
-        print("="*70)
+        print("=" * 70)
         print(f"FOCUSED SEARCH: {param_to_tune.upper()}")
-        print("="*70)
+        print("=" * 70)
         print(f"\nBase configuration:")
         for key, value in base_config.items():
             print(f"  {key}: {value}")
@@ -283,14 +283,14 @@ class HyperparameterOptimizer:
 
     def _print_results(self):
         """Print sorted results"""
-        print("\n" + "="*70)
+        print("\n" + "=" * 70)
         print("OPTIMIZATION RESULTS (sorted by accuracy)")
-        print("="*70)
+        print("=" * 70)
 
         sorted_results = sorted(self.results, key=lambda x: x['val_acc'], reverse=True)
 
         for i, result in enumerate(sorted_results[:10], 1):  # Top 10
-            print(f"\n{i}. Accuracy: {result['val_acc']:.4f} ({result['val_acc']*100:.2f}%)")
+            print(f"\n{i}. Accuracy: {result['val_acc']:.4f} ({result['val_acc'] * 100:.2f}%)")
             for key, value in result['config'].items():
                 if isinstance(value, float):
                     print(f"   {key}: {value:.6f}")
@@ -314,17 +314,17 @@ class HyperparameterOptimizer:
 
         best = max(self.results, key=lambda x: x['val_acc'])
 
-        print("\n" + "="*70)
+        print("\n" + "=" * 70)
         print("BEST CONFIGURATION FOUND")
-        print("="*70)
-        print(f"Validation Accuracy: {best['val_acc']:.4f} ({best['val_acc']*100:.2f}%)")
+        print("=" * 70)
+        print(f"Validation Accuracy: {best['val_acc']:.4f} ({best['val_acc'] * 100:.2f}%)")
         print("\nConfiguration:")
         for key, value in best['config'].items():
             if isinstance(value, float):
                 print(f"  {key}: {value:.6f}")
             else:
                 print(f"  {key}: {value}")
-        print("="*70)
+        print("=" * 70)
 
         return best['config']
 
@@ -477,11 +477,11 @@ if __name__ == "__main__":
         }
         best_config = optimizer.grid_search(param_grid, n_epochs=18)
 
-    print("\n" + "="*70)
+    print("\n" + "=" * 70)
     print("🎉 OPTIMIZATION COMPLETE!")
-    print("="*70)
+    print("=" * 70)
     print("\nNext steps:")
     print("  1. Test the best configuration on full training (30 epochs)")
     print("  2. Update train_final_model.py with optimal hyperparameters")
     print("  3. Run final training and evaluation")
-    print("="*70)
+    print("=" * 70)

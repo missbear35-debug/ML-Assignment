@@ -35,7 +35,7 @@ class TrainingVisualizer:
         # 读取训练日志
         if not Path(log_file).exists():
             # 尝试查找最新的日志文件
-            log_dir = Path('logs')
+            log_dir = Path('submission/logs')
             if log_dir.exists():
                 log_files = sorted(log_dir.glob('training_*.json'))
                 if log_files:
